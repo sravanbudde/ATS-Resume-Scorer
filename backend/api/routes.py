@@ -30,8 +30,16 @@ async def analyze_resume(
     warnings: List[str] = []
 
 
-    nlp      = request.app.state.nlp
-    embedder = request.app.state.embedder
+    from backend.main import load_models
+
+    try:
+        nlp, embedder = load_models(request.app)
+    except Exception as exc:
+        logger.exception(f'Model loading failed: {exc}')
+        raise HTTPException(
+            status_code=503,
+            detail='ML models could not be loaded. Please try again later.',
+        )
 
 
     try:
@@ -123,10 +131,10 @@ async def analyze_resume(
 
 @router.get('/health')
 async def health_check(request: Request):
-    """Health check — confirms models are loaded and the API is ready."""
+    """Health check — confirms the API is running."""
     return {
-        'status':          'healthy',
-        'nlp_loaded':      request.app.state.nlp is not None,
+        'status': 'healthy',
+        'nlp_loaded': request.app.state.nlp is not None,
         'embedder_loaded': request.app.state.embedder is not None,
     }
 
