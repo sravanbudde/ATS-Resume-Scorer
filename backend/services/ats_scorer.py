@@ -1,11 +1,8 @@
 import re
 import spacy
-import numpy as np
-from sentence_transformers import SentenceTransformer
 from typing import Dict, List, Optional, Tuple
 
 from backend.utils.file_utils import log_warning
-from backend.core.config import SENTENCE_TRANSFORMER_MODEL
 from backend.utils.matching import fuzzy_match_keywords
 
 ZIP_CODE_PATTERN = r'\b\d{5}(?:-\d{4})?\b'
@@ -72,49 +69,53 @@ def detect_location_info(text: str, nlp: spacy.Language) -> Dict:
         'penalty_applied':    penalty,
     }
 
-def _calculate_semantic_similarity(skill: str, text: str, embedder: SentenceTransformer) -> float:
-    #similarity = (A · B) / (|A| × |B|)
+def _skill_matches(skill: str, text: str, threshold: int = 85) -> Tuple[bool, float]:
+    """Match a skill using normalized exact or fuzzy text matching."""
     if not skill or not text:
-        return 0.0
-    try:
-        skill_vec  = embedder.encode(skill, convert_to_tensor=False)
-        text_vec   = embedder.encode(text,  convert_to_tensor=False)
+        return False, 0.0
 
-        similarity = np.dot(skill_vec, text_vec) / (
-            np.linalg.norm(skill_vec) * np.linalg.norm(text_vec)
-        )
+    from rapidfuzz import fuzz
+    from backend.utils.matching import normalize_skill
 
-        return float(max(0.0, min(1.0, similarity)))
-    except Exception as e:
-        log_warning(f"Similarity error for '{skill}': {e}", context='ats_scorer')
-        return 0.0
+    normalized_skill = normalize_skill(skill)
+    normalized_text = text.lower()
 
-def _skill_matches(skill: str, text: str, embedder: SentenceTransformer, threshold: float) -> Tuple[bool, float]:
-
-    #fast, o(n) directly check if skill is a substring of the text (case-insensitive)
-    if skill.lower() in text.lower():
+    if normalized_skill and normalized_skill in normalized_text:
         return True, 1.0
 
-    #slow, semantic similarity check using sentence embeddings
-    sim = _calculate_semantic_similarity(skill, text, embedder)
-    return sim >= threshold, sim
+    words = normalized_text.split()
+    skill_words = normalized_skill.split()
 
-#Skill validation
+    if not skill_words or not words:
+        return False, 0.0
+
+    window_size = len(skill_words)
+    best_score = 0
+
+    for index in range(len(words)):
+        window = " ".join(words[index:index + window_size + 2])
+        score = fuzz.token_set_ratio(normalized_skill, window)
+        best_score = max(best_score, score)
+
+    similarity = best_score / 100.0
+    return best_score >= threshold, similarity
+
+
+# Skill validation
 def validate_skills_with_projects(
     skills: List[str],
     projects: List[Dict],
     experience_entries: List[Dict],
-    embedder: SentenceTransformer,
-    threshold: float = 0.6,
+    threshold: int = 85,
 ) -> Dict:
 
     if not skills:
         return {
-            'validated_skills':      [],
-            'unvalidated_skills':    [],
+            'validated_skills': [],
+            'unvalidated_skills': [],
             'validation_percentage': 0.0,
             'skill_project_mapping': {},
-            'validation_score':      0.0,
+            'validation_score': 0.0,
         }
 
     experience_text = ' '.join(
@@ -123,45 +124,54 @@ def validate_skills_with_projects(
         if isinstance(e, dict)
     ).strip()
 
-    validated_skills      = []
-    unvalidated_skills    = []
+    validated_skills = []
+    unvalidated_skills = []
     skill_project_mapping = {}
 
     for skill in skills:
         matching_projects = []
-        max_similarity    = 0.0
+        max_similarity = 0.0
 
         for project in projects:
+            if not isinstance(project, dict):
+                continue
+
             project_text = f"{project.get('title', '')} {project.get('description', '')}"
-            matched, sim = _skill_matches(skill, project_text, embedder, threshold)
-            max_similarity = max(max_similarity, sim)
+            matched, similarity = _skill_matches(skill, project_text, threshold)
+            max_similarity = max(max_similarity, similarity)
 
             if matched:
                 matching_projects.append(project.get('title', 'Untitled Project'))
 
         if experience_text:
-            matched, sim = _skill_matches(skill, experience_text, embedder, threshold)
-            max_similarity = max(max_similarity, sim)
+            matched, similarity = _skill_matches(skill, experience_text, threshold)
+            max_similarity = max(max_similarity, similarity)
+
             if matched and 'Experience Section' not in matching_projects:
                 matching_projects.append('Experience Section')
 
         if matching_projects:
-            validated_skills.append({'skill': skill, 'projects': matching_projects, 'similarity': max_similarity})
+            validated_skills.append({
+                'skill': skill,
+                'projects': matching_projects,
+                'similarity': max_similarity,
+            })
             skill_project_mapping[skill] = matching_projects
         else:
             unvalidated_skills.append(skill)
             skill_project_mapping[skill] = []
 
     validation_percentage = len(validated_skills) / len(skills)
-    validation_score      = validation_percentage * 15.0
+    validation_score = validation_percentage * 15.0
 
     return {
-        'validated_skills':      validated_skills,
-        'unvalidated_skills':    unvalidated_skills,
+        'validated_skills': validated_skills,
+        'unvalidated_skills': unvalidated_skills,
         'validation_percentage': validation_percentage,
         'skill_project_mapping': skill_project_mapping,
-        'validation_score':      validation_score,
+        'validation_score': validation_score,
     }
+
 
 #01: formatting score
 def _calc_formatting_score(parsed_resume: Dict, text: str) -> float:

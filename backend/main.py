@@ -1,4 +1,3 @@
-
 import logging
 from contextlib import asynccontextmanager
 
@@ -12,7 +11,6 @@ from backend.core.config import (
     APP_VERSION,
     SPACY_MODEL_PRIMARY,
     SPACY_MODEL_SECONDARY,
-    SENTENCE_TRANSFORMER_MODEL,
 )
 
 from backend.api.routes import router
@@ -21,7 +19,7 @@ logger = logging.getLogger("ats_resume_scorer")
 
 
 def load_models(app):
-    """Load NLP models only when resume analysis is requested."""
+    """Load only the lightweight spaCy model when analysis is requested."""
 
     if getattr(app.state, "nlp", None) is None:
         logger.info(f"Loading spaCy model: {SPACY_MODEL_PRIMARY}")
@@ -37,32 +35,15 @@ def load_models(app):
             )
             app.state.nlp = spacy.load(SPACY_MODEL_SECONDARY)
 
-    if getattr(app.state, "embedder", None) is None:
-        logger.info(
-            f"Loading SentenceTransformer: {SENTENCE_TRANSFORMER_MODEL}"
-        )
-
-        from sentence_transformers import SentenceTransformer
-
-        app.state.embedder = SentenceTransformer(
-            SENTENCE_TRANSFORMER_MODEL,
-            device="cpu",
-        )
-
-    return app.state.nlp, app.state.embedder
+    return app.state.nlp
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting ATS Resume Analyzer API...")
-
     app.state.nlp = None
-    app.state.embedder = None
-
-    logger.info("API started. ML models will load when needed.")
-
+    logger.info("API started. spaCy will load when needed.")
     yield
-
     logger.info("Shutting down ATS Resume Analyzer API.")
 
 

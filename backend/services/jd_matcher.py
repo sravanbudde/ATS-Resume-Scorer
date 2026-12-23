@@ -1,27 +1,39 @@
 from typing import List, Dict
-import numpy as np
-import spacy
-from sentence_transformers import SentenceTransformer
 
-from typing import List, Dict
-import numpy as np
 import spacy
-from sentence_transformers import SentenceTransformer
+from rapidfuzz import fuzz
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 from backend.utils.matching import fuzzy_match_keywords, normalize_skill
 from rapidfuzz import fuzz
 
 
-def calculate_semantic_similarity(
-    resume_text: str, jd_text: str, embedder: SentenceTransformer
-) -> float:
-    resume_emb = embedder.encode(resume_text[:5000], convert_to_tensor=False)
-    jd_emb     = embedder.encode(jd_text[:5000], convert_to_tensor=False)
+def calculate_semantic_similarity(resume_text: str, jd_text: str) -> float:
+    """Calculate lightweight TF-IDF cosine similarity."""
+    if not resume_text or not jd_text:
+        return 0.0
 
-    similarity = np.dot(resume_emb, jd_emb) / (
-        np.linalg.norm(resume_emb) * np.linalg.norm(jd_emb)
-    )
-    return float(np.clip(similarity, 0.0, 1.0))
+    try:
+        vectorizer = TfidfVectorizer(
+            stop_words="english",
+            ngram_range=(1, 2),
+            sublinear_tf=True,
+        )
+
+        vectors = vectorizer.fit_transform([
+            resume_text[:5000],
+            jd_text[:5000],
+        ])
+
+        similarity = cosine_similarity(
+            vectors[0:1], vectors[1:2]
+        )[0][0]
+
+        return float(max(0.0, min(1.0, similarity)))
+
+    except ValueError:
+        return 0.0
 
 
 def identify_matched_keywords(
@@ -86,7 +98,7 @@ def calculate_match_percentage(
     matched = identify_matched_keywords(resume_keywords, jd_keywords)
     keyword_overlap = len(matched) / len(jd_keywords)
     match_pct = (keyword_overlap * 0.6 + semantic_similarity * 0.4) * 100
-    return float(np.clip(match_pct, 0.0, 100.0))
+    return float(max(0.0, min(100.0, match_pct)))
 
 
 def compare_resume_with_jd(
@@ -95,10 +107,9 @@ def compare_resume_with_jd(
     resume_skills: List[str],
     jd_text: str,
     jd_keywords: List[str],
-    embedder: SentenceTransformer,
     nlp: spacy.Language,
 ) -> Dict:
-    semantic_similarity = calculate_semantic_similarity(resume_text, jd_text, embedder)
+    semantic_similarity = calculate_semantic_similarity(resume_text, jd_text)
     matched_keywords    = identify_matched_keywords(resume_keywords, jd_keywords)
     missing_keywords    = identify_missing_keywords(resume_keywords, jd_keywords)
     skills_gap          = analyze_skills_gap(resume_skills, jd_text, nlp)
