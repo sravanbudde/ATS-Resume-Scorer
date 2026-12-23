@@ -65,10 +65,4 @@ COPY backend ./backend
 
 EXPOSE 8000
 
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
-
-sed -i '' '/ENV PYTHONUNBUFFERED=1/a\
-ENV SENTENCE_TRANSFORMER_MODEL=/app/models/all-MiniLM-L6-v2
-' Dockerfile
-
 CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
