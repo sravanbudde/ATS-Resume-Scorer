@@ -1,0 +1,23 @@
+.env
+.env.*
+!.env.example
+
+.git
+.gitignore
+
+.venv
+venv
+__pycache__
+*.py[cod]
+
+.DS_Store
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+*.log
+.ipynb_checkpoints
+
+frontend/
+jupyter notebooks/
+data/

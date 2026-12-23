@@ -25,3 +25,7 @@ venv/
 frontend/.streamlit/secrets.toml
 
 # Allow cleaned dataset
+
+# Downloaded ML model (not stored in Git)
+models/
+
