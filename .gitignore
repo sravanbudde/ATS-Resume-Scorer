@@ -12,8 +12,9 @@ venv/
 # System
 .DS_Store
 
-# Datasets (we will explicitly add the cleaned dataset later)
+# Datasets
 *.csv
+!data/resume_jd_dataset_cleaned.csv
 
 # Logs
 *.log
@@ -24,8 +25,4 @@ venv/
 
 frontend/.streamlit/secrets.toml
 
-# Allow cleaned dataset
-
-# Downloaded ML model (not stored in Git)
-models/
-
+!models/all-MiniLM-L6-v2/model.safetensors
