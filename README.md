@@ -1,116 +1,76 @@
 # ATS Resume Scorer
 
-A web application that evaluates how well a resume matches a job description and provides actionable improvement suggestions. Built using FastAPI, Streamlit, NLP models, Supabase, and the Groq API.
+A web app that scores a resume, compares it with a job description and suggests improvements.
 
 ## Features
 
-- Upload resumes in PDF, DOC, and DOCX formats.
-- Extract resume information, skills, and experience.
-- Compare resumes against job descriptions using semantic similarity.
-- Generate ATS scores with category-wise breakdowns:
-  - Formatting
-  - Keywords
-  - Content
-  - Skill Validation
-  - ATS Compatibility
-- Generate AI-powered improvement suggestions.
-- Authenticate users through Supabase.
-- Save, view, and delete previous analyses.
-- Export analysis reports as PDF.
+- Upload PDF, DOC or DOCX resumes (up to 5 MB)
+- LLM-based extraction of skills, experience, education and projects
+- ATS score across formatting, keywords, content, skill validation and ATS compatibility
+- Job description match with matched and missing keywords
+- Sign-in through Supabase, saved history and PDF report export
 
 ## Tech Stack
 
 - **Frontend:** Streamlit
-- **Backend:** FastAPI, Python
-- **NLP:** spaCy (`en_core_web_md`), Sentence Transformers (`all-MiniLM-L6-v2`)
+- **Backend:** FastAPI
+- **NLP:** spaCy (`en_core_web_sm`), RapidFuzz, TF-IDF with cosine similarity (scikit-learn)
 - **LLM:** Groq API (`openai/gpt-oss-120b`)
-- **Authentication and Database:** Supabase
-- **PDF Reports:** WeasyPrint, Jinja2
-- **Data Processing:** Pandas, Jupyter Notebook
+- **Auth and database:** Supabase
+- **Reports:** Jinja2, WeasyPrint
+
+## How Job Matching Works
+
+Match % = 60% fuzzy keyword overlap + 40% TF-IDF cosine similarity.
 
 ## Project Structure
 
 ```text
-ATS_Scorer/
-├── backend/
-│   ├── api/
-│   ├── core/
-│   ├── database/
-│   ├── models/
-│   ├── services/
-│   ├── templates/
-│   └── utils/
-├── frontend/
-│   ├── components/
-│   ├── services/
-│   ├── views/
-│   └── assets/
-├── data/
-│   └── resume_jd_dataset_cleaned.csv
-├── jupyter notebooks/
-├── requirements.txt
-├── .env.example
-├── .gitignore
-└── README.md
+backend/     # API routes, services, database, templates
+frontend/    # Streamlit app, views, components
+```
 
 ## Setup
 
-### 1. Clone the repository
+```bash
+git clone https://github.com/sravanbudde/<repository-name>.git
+cd <repository-name>
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m spacy download en_core_web_sm
+cp .env.example .env
+```
 
-    git clone <your-repository-url>
-    cd ATS_Scorer
+Fill in `.env`: `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET`, `GROQ_API_KEY`. Never commit this file.
 
-### 2. Create a virtual environment
+History is stored in a Supabase table named `analyses` with columns `id`, `user_id`, `filename`, `ats_score`, `keyword_match`, `missing_keywords`, `created_at`, `analysis_result`.
 
-    python -m venv .venv
-    source .venv/bin/activate
+WeasyPrint needs extra system libraries; see the `Dockerfile`.
 
-On Windows, activate using:
+### Run
 
-    .venv\Scripts\activate
+```bash
+uvicorn backend.main:app --port 8000
+streamlit run frontend/streamlit_app.py     # in a second terminal
+```
 
-### 3. Install dependencies
+API docs: http://localhost:8000/docs
 
-    python -m pip install -r requirements.txt
-    python -m spacy download en_core_web_md
+## Main API Endpoints
 
-### 4. Configure environment variables
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/v1/analyze-resume` | Analyze a resume |
+| GET | `/api/v1/history` | List past analyses |
+| DELETE | `/api/v1/history/{id}` | Delete an analysis |
+| POST | `/api/v1/generate-pdf` | Create a PDF report |
+| GET | `/api/v1/health` | Health check |
 
-Copy `.env.example` to `.env`:
+## Note
 
-    cp .env.example .env
+Scores are heuristic guidance, not the result of any real employer's ATS. Resume text is sent to the Groq API for parsing.
 
-Fill in your own credentials:
+## Author
 
-- SUPABASE_URL
-- SUPABASE_KEY
-- SUPABASE_ANON_KEY
-- SUPABASE_JWT_SECRET
-- GROQ_API_KEY
-
-Keep all secret keys private. Never commit `.env` to GitHub.
-
-### 5. Run the backend
-
-    python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-
-Backend: http://localhost:8000
-
-### 6. Run the frontend
-
-Open another terminal, activate the virtual environment, and run:
-
-    python -m streamlit run frontend/streamlit_app.py
-
-Frontend: http://localhost:8501
-
-## Notes
-
-- The first run downloads the Sentence Transformer model.
-- The cleaned dataset and Jupyter notebooks support data exploration.
-- Never commit `.env` or Streamlit secrets files.
-- WeasyPrint may require additional system libraries depending on your operating system.
-
-## License
-
-Add an appropriate license before redistributing this project.
+**Sravan Kumar Budde** – [@sravanbudde](https://github.com/sravanbudde)
