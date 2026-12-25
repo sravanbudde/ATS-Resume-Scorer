@@ -2,26 +2,48 @@
 
 A web app that scores a resume, compares it with a job description and suggests improvements.
 
+**Live app:** https://ats-resume-scorer-dyy3gtdb8tm8mrtfvrk8vb.streamlit.app/
+
 ## Features
 
-- Upload PDF, DOC or DOCX resumes (up to 5 MB)
+- Upload PDF or DOCX resumes (up to 5 MB)
+- Two modes: general score, or comparison with a job description
 - LLM-based extraction of skills, experience, education and projects
 - ATS score across formatting, keywords, content, skill validation and ATS compatibility
+- Checks whether listed skills appear in projects or experience
+- Rule-based feedback with severity levels and action items
 - Job description match with matched and missing keywords
-- Sign-in through Supabase, saved history and PDF report export
+- Email or Google sign-in through Supabase
+- Saved history, PDF report and text summary export
 
 ## Tech Stack
 
 - **Frontend:** Streamlit
 - **Backend:** FastAPI
+- **File parsing:** pdfplumber (PyPDF2 fallback), python-docx
 - **NLP:** spaCy (`en_core_web_sm`), RapidFuzz, TF-IDF with cosine similarity (scikit-learn)
 - **LLM:** Groq API (`openai/gpt-oss-120b`)
 - **Auth and database:** Supabase
 - **Reports:** Jinja2, WeasyPrint
 
+## How Scoring Works
+
+| Part of base score | Weight |
+|---|---|
+| Skills and keywords (including skill validation) | 40% |
+| Content quality | 30% |
+| Formatting | 15% |
+| ATS compatibility | 15% |
+
+Bonuses and missing-keyword penalties are then applied, and the result is limited to 0–100.
+
 ## How Job Matching Works
 
 Match % = 60% fuzzy keyword overlap + 40% TF-IDF cosine similarity.
+
+## Experiments
+
+The `jupyter notebooks/` folder covers data cleaning, evaluation of `all-mpnet-base-v2` embeddings and a fine-tuning script. The running app does not use these models.
 
 ## Project Structure
 
@@ -33,8 +55,8 @@ frontend/    # Streamlit app, views, components
 ## Setup
 
 ```bash
-git clone https://github.com/sravanbudde/<repository-name>.git
-cd <repository-name>
+git clone https://github.com/sravanbudde/ATS-Resume-Scorer.git
+cd ATS-Resume-Scorer
 python -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
